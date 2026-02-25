@@ -28,13 +28,13 @@ export class ChatMessageService {
                 Logger.info(`Structured content: ${messageContent.length} parts`);
                 messageContent.forEach((part, index) => {
                     if (part.type === 'text') {
-                        Logger.info(`  [${index}] text: "${part.text?.substring(0, 100)}..."`);
+                        Logger.info(`  [${index}] text: "${(part.text || '').substring(0, 100)}..."`);
                     } else if (part.type === 'image') {
                         Logger.info(`  [${index}] image: ${part.mimeType || 'unknown type'} (${part.image?.length || 0} chars)`);
                     }
                 });
             } else {
-                Logger.info(`Simple text content: ${String(messageContent).substring(0, 100)}...`);
+                Logger.info(`Simple text content: ${String(messageContent || '').substring(0, 100)}...`);
             }
             
             // Create new AbortController for this request
@@ -52,17 +52,17 @@ export class ChatMessageService {
             // Log each message
             this.outputChannel.appendLine('📋 Chat history:');
             chatHistory.forEach((msg, index) => {
-                const content = typeof msg.content === 'string' ? msg.content : 
-                    Array.isArray(msg.content) ? 
-                        msg.content.map(part => 
-                            part.type === 'text' ? part.text?.substring(0, 50) + '...' :
+                const content = typeof msg.content === 'string' ? msg.content :
+                    Array.isArray(msg.content) ?
+                        msg.content.map(part =>
+                            part.type === 'text' ? (part.text || '').substring(0, 50) + '...' :
                             part.type === 'tool-call' ? `[tool-call: ${part.toolName}]` :
                             part.type === 'tool-result' ? `[tool-result: ${part.toolName}]` :
                             `[${part.type}]`
                         ).join(', ') :
                         '[complex content]';
-                        
-                this.outputChannel.appendLine(`  [${index}] ${msg.role}: "${content.substring(0, 100)}..."`);
+
+                this.outputChannel.appendLine(`  [${index}] ${msg.role}: "${(content || '').substring(0, 100)}..."`);
             });
             
             this.outputChannel.appendLine('=== END CHAT HISTORY DEBUG ===');
@@ -134,11 +134,12 @@ export class ChatMessageService {
                 const openaiUrl = config.get<string>('openaiUrl');
                 
                 // Determine provider from model name if specific model is set, ignore if custom openai url is used
+                // Also don't override if provider is explicitly set to ai-gateway
                 let effectiveProvider = provider;
                 let providerName = 'AI';
                 let configureCommand = 'superdesign.configureApiKey';
-                
-                if (specificModel && !(!openaiUrl && provider === 'openai')) {
+
+                if (provider !== 'ai-gateway' && specificModel && !(!openaiUrl && provider === 'openai')) {
                     if (specificModel.includes('/')) {
                         effectiveProvider = 'openrouter';
                     } else if (specificModel.startsWith('claude-')) {
@@ -147,8 +148,12 @@ export class ChatMessageService {
                         effectiveProvider = 'openai';
                     }
                 }
-                
+
                 switch (effectiveProvider) {
+                    case 'ai-gateway':
+                        providerName = 'AI Gateway';
+                        configureCommand = 'superdesign.configureAiGatewayApiKey';
+                        break;
                     case 'openrouter':
                         providerName = 'OpenRouter';
                         configureCommand = 'superdesign.configureOpenRouterApiKey';

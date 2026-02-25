@@ -24,18 +24,20 @@ export interface WriteToolResult {
 
 // Path validation is now handled by validateWorkspacePath in tool-utils
 
+const writeParametersSchema = z.object({
+  file_path: z.string().describe('Path to the file to write to (relative to workspace root, or absolute path within workspace)'),
+  content: z.string().describe('Content to write to the file'),
+  create_dirs: z.boolean().optional().default(true).describe('Whether to create parent directories if they don\'t exist (default: true)')
+});
+
 /**
  * Create SuperDesign write tool with execution context
  */
 export function createWriteTool(context: ExecutionContext) {
   return tool({
     description: 'Write content to a file in the SuperDesign workspace. Creates parent directories if needed.',
-    parameters: z.object({
-      file_path: z.string().describe('Path to the file to write to (relative to workspace root, or absolute path within workspace)'),
-      content: z.string().describe('Content to write to the file'),
-      create_dirs: z.boolean().optional().default(true).describe('Whether to create parent directories if they don\'t exist (default: true)')
-    }),
-    execute: async ({ file_path, content, create_dirs = true }): Promise<ToolResponse> => {
+    inputSchema: writeParametersSchema,
+    execute: async ({ file_path, content, create_dirs = true }) => {
     const startTime = Date.now();
     
     try {

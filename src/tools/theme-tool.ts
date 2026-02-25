@@ -34,20 +34,22 @@ Semicolon-terminated - Each property must end with ;
 
 You can add more relevant ones based on use cases, but make sure to include all the above classes.`;
 
+const themeParametersSchema = z.object({
+  theme_name: z.string().describe('The name of the theme'),
+  reasoning_reference: z.string().describe('Think through the theme design to make it coherent and what reference you used'),
+  cssSheet: z.string().describe(cssSheetDescription),
+  cssFilePath: z.string().describe('Path to the css file to write to (relative to workspace root, or absolute path within workspace)'),
+  create_dirs: z.boolean().optional().default(true).describe('Whether to create parent directories if they don\'t exist (default: true)')
+});
+
   /**
- * Create SuperDesign read tool with execution context
+ * Create SuperDesign theme tool with execution context
    */
 export function createThemeTool(context: ExecutionContext) {
   return tool({
     description: themePrompt,
-    parameters: z.object({
-      theme_name: z.string().describe('The name of the theme'),
-      reasoning_reference: z.string().describe('Think through the theme design to make it coherent and what reference you used'),
-      cssSheet: z.string().describe(cssSheetDescription),
-      cssFilePath: z.string().describe('Path to the css file to write to (relative to workspace root, or absolute path within workspace)'),
-      create_dirs: z.boolean().optional().default(true).describe('Whether to create parent directories if they don\'t exist (default: true)')
-    }),
-    execute: async ({ cssSheet, theme_name, reasoning_reference, cssFilePath, create_dirs = true}): Promise<ToolResponse> => {
+    inputSchema: themeParametersSchema,
+    execute: async ({ cssSheet, theme_name, reasoning_reference, cssFilePath, create_dirs = true}) => {
     
       try {
           // Validate and resolve the CSS file path

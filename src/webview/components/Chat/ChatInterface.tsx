@@ -892,7 +892,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ layout, vscode }) => {
     const renderSingleToolCall = (toolCallPart: any, messageIndex: number, subIndex: number, findToolResult: (toolCallId: string) => any) => {
         try {
             const toolName = toolCallPart.toolName || 'Unknown Tool';
-            const toolInput = toolCallPart.args || {};
+            const toolInput = toolCallPart.input || toolCallPart.args || {};
             const uniqueKey = `${messageIndex}_${subIndex}`;
             
             // Special handling for generateTheme tool calls
@@ -963,8 +963,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ layout, vscode }) => {
             // Tool is loading if we don't have a result yet, or if metadata indicates loading
             const isLoading = !hasResult || toolCallPart.metadata?.is_loading || false;
             
-            const toolResult = toolResultPart ? 
-                (typeof toolResultPart.result === 'string' ? toolResultPart.result : JSON.stringify(toolResultPart.result, null, 2)) : 
+            const toolResult = toolResultPart ?
+                (typeof (toolResultPart.output || toolResultPart.result) === 'string'
+                    ? (toolResultPart.output || toolResultPart.result)
+                    : JSON.stringify(toolResultPart.output || toolResultPart.result, null, 2)) :
                 '';
             
             // Tool is complete when it has finished (regardless of errors)

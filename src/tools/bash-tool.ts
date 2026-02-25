@@ -159,8 +159,8 @@ async function executeCommand(
 export function createBashTool(context: ExecutionContext) {
   return tool({
     description: 'Execute shell/bash commands within the SuperDesign workspace. Supports timeouts, output capture, and secure execution.',
-    parameters: bashParametersSchema,
-    execute: async (params): Promise<ToolResponse> => {
+    inputSchema: bashParametersSchema,
+    execute: async (params) => {
       try {
         const { command, description, directory, timeout = 30000, capture_output = true, env } = params;
 

@@ -237,11 +237,12 @@ export function useChat(vscode: any): ChatHookResult {
                             }
                         } else if (message.messageType === 'tool-call') {
                             // Handle tool calls - append to existing assistant message
+                            // AI SDK v5 uses 'input' instead of 'args'
                             const toolCallPart = {
                                 type: 'tool-call' as const,
                                 toolCallId: message.metadata?.tool_id || 'unknown',
                                 toolName: message.metadata?.tool_name || 'unknown',
-                                args: message.metadata?.tool_input || {}
+                                input: message.metadata?.tool_input || {}
                             };
                             
                             // Find the last assistant message and append tool call to it
@@ -293,14 +294,15 @@ export function useChat(vscode: any): ChatHookResult {
                             }
                         } else if (message.messageType === 'tool-result') {
                             // Create tool result message matching the tool call ID
+                            // AI SDK v5 uses 'output' instead of 'result'
+                            // Note: In v5, isError is not a separate field - errors are indicated in output.type
                             newHistory.push({
                                 role: 'tool',
                                 content: [{
                                     type: 'tool-result',
                                     toolCallId: message.metadata?.tool_id || 'unknown',
                                     toolName: message.metadata?.tool_name || 'unknown',
-                                    result: message.content || '',
-                                    isError: false
+                                    output: message.content || ''
                                 }]
                             });
                         }
@@ -323,11 +325,11 @@ export function useChat(vscode: any): ChatHookResult {
                                 );
                                 
                                 if (toolCallIndex !== -1) {
-                                    // Update the tool call args
+                                    // Update the tool call input (AI SDK v5 uses 'input' instead of 'args')
                                     const updatedContent = [...msg.content];
                                     updatedContent[toolCallIndex] = {
                                         ...updatedContent[toolCallIndex],
-                                        args: message.tool_input
+                                        input: message.tool_input
                                     } as any;
                                     
                                     newHistory[i] = {

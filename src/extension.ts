@@ -1274,6 +1274,10 @@ export function activate(context: vscode.ExtensionContext) {
 		await configureOpenRouterApiKey();
 	});
 
+	const configureAiGatewayApiKeyDisposable = vscode.commands.registerCommand('superdesign.configureAiGatewayApiKey', async () => {
+		await configureAiGatewayApiKey();
+	});
+
   const configureOpenAIUrlDisposable = vscode.commands.registerCommand('superdesign.configureOpenAIUrl', async () => {
     await configureOpenAIUrl();
   });
@@ -1391,10 +1395,11 @@ export function activate(context: vscode.ExtensionContext) {
 	});
 
 	context.subscriptions.push(
-		helloWorldDisposable, 
+		helloWorldDisposable,
 		configureApiKeyDisposable,
 		configureOpenAIApiKeyDisposable,
 		configureOpenRouterApiKeyDisposable,
+		configureAiGatewayApiKeyDisposable,
     configureOpenAIUrlDisposable,
 		sidebarDisposable,
 		showSidebarDisposable,
@@ -1531,6 +1536,48 @@ async function configureOpenRouterApiKey() {
 					vscode.ConfigurationTarget.Global
 				);
 				vscode.window.showInformationMessage('✅ OpenRouter API key configured successfully!');
+			} catch (error) {
+				vscode.window.showErrorMessage(`Failed to save API key: ${error}`);
+			}
+		} else if (currentKey) {
+			vscode.window.showInformationMessage('API key unchanged (already configured)');
+		} else {
+			vscode.window.showWarningMessage('No API key was set');
+		}
+	}
+}
+
+// Function to configure AI Gateway API key
+async function configureAiGatewayApiKey() {
+	const currentKey = vscode.workspace.getConfiguration('superdesign').get<string>('aiGatewayApiKey');
+
+	const input = await vscode.window.showInputBox({
+		title: 'Configure AI Gateway API Key',
+		prompt: 'Enter your Vercel AI Gateway API key',
+		value: currentKey ? '••••••••••••••••' : '',
+		password: true,
+		placeHolder: 'your-api-key',
+		validateInput: (value) => {
+			if (!value || value.trim().length === 0) {
+				return 'API key cannot be empty';
+			}
+			if (value === '••••••••••••••••') {
+				return null; // User didn't change the masked value, that's OK
+			}
+			return null;
+		}
+	});
+
+	if (input !== undefined) {
+		// Only update if user didn't just keep the masked value
+		if (input !== '••••••••••••••••') {
+			try {
+				await vscode.workspace.getConfiguration('superdesign').update(
+					'aiGatewayApiKey',
+					input.trim(),
+					vscode.ConfigurationTarget.Global
+				);
+				vscode.window.showInformationMessage('✅ AI Gateway API key configured successfully!');
 			} catch (error) {
 				vscode.window.showErrorMessage(`Failed to save API key: ${error}`);
 			}

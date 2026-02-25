@@ -109,6 +109,9 @@ export class ChatSidebarProvider implements vscode.WebviewViewProvider {
             case 'openrouter':
                 defaultModel = 'anthropic/claude-3-7-sonnet-20250219';
                 break;
+            case 'ai-gateway':
+                defaultModel = 'anthropic/claude-sonnet-4';
+                break;
             case 'anthropic':
             default:
                 defaultModel = 'claude-4-sonnet-20250514';
@@ -122,17 +125,50 @@ export class ChatSidebarProvider implements vscode.WebviewViewProvider {
         });
     }
 
+    // Known AI Gateway model IDs (models from Vercel AI Gateway)
+    private static readonly AI_GATEWAY_MODELS = new Set([
+        // Existing 6 models
+        'anthropic/claude-sonnet-4',
+        'anthropic/claude-opus-4',
+        'openai/gpt-4o',
+        'openai/gpt-4o-mini',
+        'google/gemini-2.5-pro',
+        'meta-llama/llama-4-maverick',
+        // New additions (15 models - 2025-2026)
+        'anthropic/claude-sonnet-4.5',
+        'anthropic/claude-opus-4.5',
+        'anthropic/claude-haiku-4.5',
+        'anthropic/claude-3.7-sonnet',
+        'openai/gpt-5.2',
+        'openai/o3-mini',
+        'openai/gpt-4.1',
+        'google/gemini-2.5-flash',
+        'google/gemini-2.0-flash',
+        'meta/llama-4-scout',
+        'meta/llama-3.3-70b',
+        'deepseek/deepseek-r1',
+        'deepseek/deepseek-v3.2',
+        'xai/grok-4',
+        'xai/grok-3',
+    ]);
+
     private async handleChangeProvider(model: string, webview: vscode.Webview) {
         try {
             const config = vscode.workspace.getConfiguration('superdesign');
-            
+
             // Determine provider and API key based on model
             let provider: string;
             let apiKeyKey: string;
             let configureCommand: string;
             let displayName: string;
-            
-            if (model.includes('/')) {
+
+            // Check if model is a known AI Gateway model
+            if (ChatSidebarProvider.AI_GATEWAY_MODELS.has(model)) {
+                provider = 'ai-gateway';
+                apiKeyKey = 'aiGatewayApiKey';
+                configureCommand = 'superdesign.configureAiGatewayApiKey';
+                displayName = `AI Gateway (${this.getModelDisplayName(model)})`;
+            } else if (model.includes('/')) {
                 // OpenRouter model (contains slash like "openai/gpt-4o")
                 provider = 'openrouter';
                 apiKeyKey = 'openrouterApiKey';
@@ -195,6 +231,21 @@ export class ChatSidebarProvider implements vscode.WebviewViewProvider {
             'claude-3-7-sonnet-20250219': 'Claude 3.7 Sonnet',
             'anthropic/claude-sonnet-4': 'Claude Sonnet 4',
             'claude-3-5-sonnet-20241022': 'Claude 3.5 Sonnet',
+            // AI Gateway models (additional - 2025-2026, non-duplicates only)
+            'anthropic/claude-sonnet-4.5': 'Claude Sonnet 4.5',
+            'anthropic/claude-opus-4.5': 'Claude Opus 4.5',
+            'anthropic/claude-haiku-4.5': 'Claude Haiku 4.5',
+            'anthropic/claude-3.7-sonnet': 'Claude 3.7 Sonnet',
+            'openai/gpt-5.2': 'GPT-5.2',
+            'openai/o3-mini': 'O3 Mini',
+            'openai/gpt-4.1': 'GPT-4.1',
+            // Note: google/gemini-2.5-flash, google/gemini-2.0-flash already in OpenRouter section
+            'meta/llama-4-scout': 'Llama 4 Scout',
+            'meta/llama-3.3-70b': 'Llama 3.3 70B',
+            // Note: deepseek/deepseek-r1 already in OpenRouter section
+            'deepseek/deepseek-v3.2': 'DeepSeek V3.2',
+            'xai/grok-4': 'Grok 4',
+            // Note: xai/grok-3 already in OpenRouter section
             'claude-3-opus-20240229': 'Claude 3 Opus',
             'claude-3-sonnet-20240229': 'Claude 3 Sonnet',
             'claude-3-haiku-20240307': 'Claude 3 Haiku',
