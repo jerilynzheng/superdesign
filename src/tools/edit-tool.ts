@@ -135,8 +135,8 @@ function calculateEdit(
 export function createEditTool(context: ExecutionContext) {
   return tool({
     description: 'Replace text within a file using exact string matching. Accepts both relative and absolute file paths within the workspace.',
-    parameters: editParametersSchema,
-    execute: async (params): Promise<ToolResponse> => {
+    inputSchema: editParametersSchema,
+    execute: async (params) => {
       try {
         const { file_path, old_string, new_string, expected_replacements = 1 } = params;
 

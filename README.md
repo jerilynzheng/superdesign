@@ -68,6 +68,24 @@ Instructions here (Click to play):
 2. Put anything in Openai Api Key input
 3. Add your OpenAi Url on the Openai Url input (example: http://127.0.0.1:1234/v1 for LM Studio)
 
+## How to use Vercel AI Gateway?
+
+Vercel AI Gateway provides unified access to multiple LLM providers (Anthropic, OpenAI, Google, Meta, DeepSeek, xAI) through a single API key.
+
+1. Sign up for [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) and get your API key
+2. Open Command Palette (Cmd/Ctrl+Shift+P)
+3. Run "Superdesign: Configure AI Gateway API Key"
+4. Enter your API key
+5. Select an AI Gateway model from the model selector in the SuperDesign sidebar
+
+Supported models (21 total):
+- **Anthropic**: Claude Sonnet 4.5, Claude Opus 4.5, Claude Haiku 4.5, Claude 3.7 Sonnet, Claude Sonnet 4, Claude Opus 4
+- **OpenAI**: GPT-5.2, GPT-4.1, GPT-4o, GPT-4o Mini, O3 Mini
+- **Google**: Gemini 2.5 Pro, Gemini 2.5 Flash, Gemini 2.0 Flash
+- **Meta**: Llama 4 Maverick, Llama 4 Scout, Llama 3.3 70B
+- **DeepSeek**: DeepSeek R1, DeepSeek V3.2
+- **xAI**: Grok 4, Grok 3
+
 ## 📂 Where Are My Designs Stored?
 
 Your generated designs are saved locally inside `.superdesign/`.

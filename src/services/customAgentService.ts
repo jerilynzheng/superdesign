@@ -1,4 +1,5 @@
 import { streamText, CoreMessage } from 'ai';
+import { createGateway } from '@ai-sdk/gateway';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
@@ -92,8 +93,9 @@ export class CustomAgentService implements AgentService {
         }
         
         // Determine provider from model name if specific model is set, ignore if custom openai url is used
+        // Also don't override if provider is explicitly set to ai-gateway
         let effectiveProvider = provider;
-        if (specificModel && !(!openaiUrl && provider === 'openai')) {
+        if (provider !== 'ai-gateway' && specificModel && !(!openaiUrl && provider === 'openai')) {
             if (specificModel.includes('/')) {
                 effectiveProvider = 'openrouter';
             } else if (specificModel.startsWith('claude-')) {
@@ -102,8 +104,25 @@ export class CustomAgentService implements AgentService {
                 effectiveProvider = 'openai';
             }
         }
-        
+
         switch (effectiveProvider) {
+            case 'ai-gateway':
+                const aiGatewayKey = config.get<string>('aiGatewayApiKey');
+                if (!aiGatewayKey) {
+                    throw new Error('AI Gateway API key not configured. Please run "Configure AI Gateway API Key" command. Get your API key at https://vercel.com/docs/ai-gateway');
+                }
+
+                this.outputChannel.appendLine(`AI Gateway API key found: ${aiGatewayKey.substring(0, 12)}...`);
+
+                const gateway = createGateway({
+                    apiKey: aiGatewayKey
+                });
+
+                // Use specific model if available, otherwise default to Claude Sonnet 4 via Gateway
+                const gatewayModel = specificModel || 'anthropic/claude-sonnet-4';
+                this.outputChannel.appendLine(`Using AI Gateway model: ${gatewayModel}`);
+                return gateway(gatewayModel);
+
             case 'openrouter':
                 const openrouterKey = config.get<string>('openrouterApiKey');
                 if (!openrouterKey) {
@@ -198,6 +217,9 @@ export class CustomAgentService implements AgentService {
                     break;
                 case 'openrouter':
                     modelName = 'anthropic/claude-3-7-sonnet-20250219';
+                    break;
+                case 'ai-gateway':
+                    modelName = 'anthropic/claude-sonnet-4';
                     break;
                 case 'claude-code':
                     modelName = 'claude-code';
@@ -728,13 +750,17 @@ I've created the html design, please reveiw and let me know if you need any chan
                 switch (chunk.type) {
                     case 'text-delta':
                         // Handle streaming text (assistant message chunks) - CoreMessage format
-                        messageBuffer += chunk.textDelta;
-                        
+                        // AI SDK v5 uses 'text' property instead of 'textDelta'
+                        const textContent = chunk.text || '';
+                        if (!textContent) break;
+
+                        messageBuffer += textContent;
+
                         const textMessage: CoreMessage = {
                             role: 'assistant',
-                            content: chunk.textDelta
+                            content: textContent
                         };
-                        
+
                         onMessage?.(textMessage);
                         responseMessages.push(textMessage);
                         break;
@@ -776,131 +802,58 @@ I've created the html design, please reveiw and let me know if you need any chan
                         responseMessages.push(errorMessage);
                         break;
 
-                    case 'tool-call-streaming-start':
-                        // Tool call streaming started - CoreAssistantMessage format
-                        const streamStart = chunk as any;
-                        currentToolCall = {
-                            toolCallId: streamStart.toolCallId,
-                            toolName: streamStart.toolName,
-                            args: {}
-                        };
-                        toolCallBuffer = '';
-                        
-                        this.outputChannel.appendLine(`Tool call streaming started: ${streamStart.toolName} (ID: ${streamStart.toolCallId})`);
-                        
-                        // Send initial tool call message in CoreAssistantMessage format
-                        const toolCallStartMessage: CoreMessage = {
-                            role: 'assistant',
-                            content: [{
-                                type: 'tool-call',
-                                toolCallId: streamStart.toolCallId,
-                                toolName: streamStart.toolName,
-                                args: {} // Empty initially, will be updated with deltas
-                            }]
-                        };
-                        
-                        onMessage?.(toolCallStartMessage);
-                        responseMessages.push(toolCallStartMessage);
-                        break;
-
-                    case 'tool-call-delta':
-                        // Streaming tool call parameters - update existing message
-                        const delta = chunk as any;
-                        if (currentToolCall && delta.argsTextDelta) {
-                            toolCallBuffer += delta.argsTextDelta;
-                            
-                            // Try to parse current buffer as JSON and send update
-                            try {
-                                const parsedArgs = JSON.parse(toolCallBuffer);
-                                
-                                // Send UPDATE signal (not new message) with special marker
-                                const updateMessage: CoreMessage & { _isUpdate?: boolean, _updateToolId?: string } = {
-                                    role: 'assistant',
-                                    content: [{
-                                        type: 'tool-call',
-                                        toolCallId: currentToolCall.toolCallId,
-                                        toolName: currentToolCall.toolName,
-                                        args: parsedArgs
-                                    }],
-                                    _isUpdate: true,
-                                    _updateToolId: currentToolCall.toolCallId
-                                };
-                                
-                                onMessage?.(updateMessage);
-                                
-                            } catch (parseError) {
-                                // JSON not complete yet, continue buffering
-                                if (toolCallBuffer.length % 100 === 0) {
-                                    this.outputChannel.appendLine(`Tool call progress: ${toolCallBuffer.length} characters received (parsing...)`);
-                                }
-                            }
-                        }
-                        break;
+                    // Note: 'tool-call-streaming-start' and 'tool-call-delta' chunk types no longer exist in AI SDK v5
+                    // Tool calls are now emitted as complete 'tool-call' chunks
 
                     case 'tool-call':
-                        // Handle final complete tool call - CoreAssistantMessage format
+                        // Handle complete tool call - CoreAssistantMessage format
+                        // In AI SDK v5, tool calls use 'input' instead of 'args'
                         const toolCall = chunk as any;
                         this.outputChannel.appendLine(`=====Tool call complete: ${JSON.stringify(toolCall)}`);
                         this.outputChannel.appendLine(`========================================`);
-                        
-                        // Skip sending duplicate tool call message if we already sent streaming start
-                        if (!currentToolCall) {
-                            // Only send if we didn't already send a streaming start message
-                            const toolCallMessage: CoreMessage = {
-                                role: 'assistant',
-                                content: [{
-                                    type: 'tool-call',
-                                    toolCallId: toolCall.toolCallId,
-                                    toolName: toolCall.toolName,
-                                    args: toolCall.args
-                                }]
-                            };
-                            
-                            onMessage?.(toolCallMessage);
-                            responseMessages.push(toolCallMessage);
-                        } else {
-                            this.outputChannel.appendLine(`Skipping duplicate tool call message - already sent streaming start for ID: ${toolCall.toolCallId}`);
-                        }
-                        
+
+                        const toolCallMessage: CoreMessage = {
+                            role: 'assistant',
+                            content: [{
+                                type: 'tool-call',
+                                toolCallId: toolCall.toolCallId,
+                                toolName: toolCall.toolName,
+                                input: toolCall.input // AI SDK v5 uses 'input' instead of 'args'
+                            }]
+                        };
+
+                        onMessage?.(toolCallMessage);
+                        responseMessages.push(toolCallMessage);
+
                         // Reset tool call streaming state
                         currentToolCall = null;
                         toolCallBuffer = '';
                         break;
 
-                    case 'step-start':
-                        // Log step start with details
-                        const stepStart = chunk as any;
-                        this.outputChannel.appendLine(`====Step ${stepStart.step || 'unknown'} started: ${stepStart.stepType || 'reasoning'}`);
-                        this.outputChannel.appendLine(`${JSON.stringify(chunk)}`);
-                        this.outputChannel.appendLine(`========================================`);
-                        break;
-
-                    case 'step-finish':
-                        // Log step completion with details
-                        const stepFinish = chunk as any;
-                        this.outputChannel.appendLine(`====Step ${stepFinish.step || 'unknown'} finished: ${stepFinish.stepType || 'reasoning'} (${stepFinish.finishReason || 'completed'})`);
-                        this.outputChannel.appendLine(`${JSON.stringify(chunk)}`);
-                        this.outputChannel.appendLine(`========================================`);
-                        break;
+                    // Note: 'step-start' and 'step-finish' chunk types no longer exist in AI SDK v5
 
                     default:
                         // Handle tool results and other unknown chunk types
-                        if ((chunk as any).type === 'tool-result') {
+                        if ((chunk as any).type === 'stream-start') {
+                            // Stream initialization - just log it, no action needed
+                            this.outputChannel.appendLine('Stream started');
+                        } else if ((chunk as any).type === 'tool-result') {
                             const toolResult = chunk as any;
-                            this.outputChannel.appendLine(`Tool result received for ID: ${toolResult.toolCallId}: ${JSON.stringify(toolResult.result).substring(0, 200)}...`);
-                            
+                            this.outputChannel.appendLine(`Tool result received for ID: ${toolResult.toolCallId}: ${JSON.stringify(toolResult.output).substring(0, 200)}...`);
+
                             // Send tool result in CoreToolMessage format
+                            // AI SDK v5 uses 'output' instead of 'result'
+                            // Note: In v5, isError is not a separate field - errors are indicated in output.type
                             const toolResultMessage: CoreMessage = {
                                 role: 'tool',
                                 content: [{
                                     type: 'tool-result',
                                     toolCallId: toolResult.toolCallId,
                                     toolName: toolResult.toolName,
-                                    result: toolResult.result,
-                                    isError: toolResult.isError || false
+                                    output: toolResult.output // AI SDK v5 uses 'output' instead of 'result'
                                 }]
                             };
-                            
+
                             onMessage?.(toolResultMessage);
                             responseMessages.push(toolResultMessage);
                         } else {
@@ -957,8 +910,9 @@ I've created the html design, please reveiw and let me know if you need any chan
         const openaiUrl = config.get<string>('openaiUrl');
         
         // Determine provider from model name if specific model is set, ignore if custom openai url is used
+        // Also don't override if provider is explicitly set to ai-gateway
         let effectiveProvider = provider;
-        if (specificModel && !(!openaiUrl && provider === 'openai')) {
+        if (provider !== 'ai-gateway' && specificModel && !(!openaiUrl && provider === 'openai')) {
             if (specificModel.includes('/')) {
                 effectiveProvider = 'openrouter';
             } else if (specificModel.startsWith('claude-')) {
@@ -967,8 +921,10 @@ I've created the html design, please reveiw and let me know if you need any chan
                 effectiveProvider = 'openai';
             }
         }
-        
+
         switch (effectiveProvider) {
+            case 'ai-gateway':
+                return !!config.get<string>('aiGatewayApiKey');
             case 'openrouter':
                 return !!config.get<string>('openrouterApiKey');
             case 'anthropic':
